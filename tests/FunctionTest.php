@@ -909,6 +909,83 @@ Q0C300Eo+XOoO4M1WvsRBAF13g9RPSw=\r
         return base64_encode((string) $sign);
     }
 
+    public function testVerifyUnipaySignRejectExpiredCertificate()
+    {
+        self::expectException(InvalidSignException::class);
+        self::expectExceptionCode(Exception::SIGN_UNIPAY_CERT_UNTRUSTED);
+        self::expectExceptionMessage('签名异常: 银联签名证书不在有效期内');
+
+        verify_unipay_sign($this->unipayChainConfig(), 'orderId=yansongda', 'c2ln', $this->unipayCert('expired.cer'));
+    }
+
+    public function testVerifyUnipaySignRejectWrongCertificateHolder()
+    {
+        self::expectException(InvalidSignException::class);
+        self::expectExceptionCode(Exception::SIGN_UNIPAY_CERT_UNTRUSTED);
+        self::expectExceptionMessage('签名异常: 银联签名证书持有者不合法');
+
+        verify_unipay_sign($this->unipayChainConfig(), 'orderId=yansongda', 'c2ln', $this->unipayCert('wrong-cn.cer'));
+    }
+
+    public function testVerifyUnipaySignRejectMismatchedCertificateChain()
+    {
+        self::expectException(InvalidSignException::class);
+        self::expectExceptionCode(Exception::SIGN_UNIPAY_CERT_UNTRUSTED);
+        self::expectExceptionMessage('签名异常: 银联证书链不匹配');
+
+        verify_unipay_sign($this->unipayChainConfig(), 'orderId=yansongda', 'c2ln', $this->unipayCert('middle.cer'));
+    }
+
+    public function testVerifyUnipaySignRejectInvalidCertificateChainSignature()
+    {
+        self::expectException(InvalidSignException::class);
+        self::expectExceptionCode(Exception::SIGN_UNIPAY_CERT_UNTRUSTED);
+        self::expectExceptionMessage('签名异常: 银联证书链校验失败');
+
+        verify_unipay_sign($this->unipayChainConfig(), 'orderId=yansongda', 'c2ln', $this->unipayCert('fake-middle.cer'));
+    }
+
+    public function testVerifyUnipaySignRejectUnparsableRootCertificate()
+    {
+        self::expectException(InvalidConfigException::class);
+        self::expectExceptionCode(Exception::CONFIG_CERT_PARSE_FAILED);
+        self::expectExceptionMessage('配置异常: 解析银联证书失败');
+
+        verify_unipay_sign($this->unipayChainConfig(['unipay_root_cert_path' => 'not-a-cert']), 'orderId=yansongda', 'c2ln', $this->unipayCert('leaf.cer'));
+    }
+
+    public function testVerifyUnipaySignUseReportedCertWhenOnlyChainConfigured()
+    {
+        $contents = 'orderId=yansongda&respCode=00&txnAmt=1';
+        $sign = $this->unipaySignWith($contents, (string) file_get_contents(__DIR__.'/Cert/unipay-chain/leaf.key'));
+
+        $config = $this->unipayChainConfig();
+        unset($config['unipay_public_cert_path']);
+
+        verify_unipay_sign($config, $contents, $sign, $this->unipayCert('leaf.cer'));
+
+        self::assertTrue(true);
+    }
+
+    /**
+     * @param array<string, mixed> $overrides
+     *
+     * @return array<string, mixed>
+     */
+    private function unipayChainConfig(array $overrides = []): array
+    {
+        return array_merge([
+            'unipay_public_cert_path' => __DIR__.'/Cert/unipayCertPublicKey.cer',
+            'unipay_root_cert_path' => __DIR__.'/Cert/unipay-chain/root.cer',
+            'unipay_middle_cert_path' => __DIR__.'/Cert/unipay-chain/middle.cer',
+        ], $overrides);
+    }
+
+    private function unipayCert(string $name): string
+    {
+        return (string) file_get_contents(__DIR__.'/Cert/unipay-chain/'.$name);
+    }
+
     /**
      * @return array{0: string, 1: string} [私钥, 自签证书]
      */
