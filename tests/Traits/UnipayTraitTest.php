@@ -277,6 +277,8 @@ it('银联报文证书链签名校验失败时被拒绝', function () {
 
 it('银联根证书无法解析时抛出配置异常', function () {
     $config = $this->unipayConfig([
+        // 报文证书与配置证书不同，才会进入证书链校验
+        'unipay_public_cert_path' => cert_path('unipayCertPublicKey.cer'),
         'unipay_root_cert_path' => 'not-a-cert',
         'unipay_middle_cert_path' => cert_path('unipay-chain/middle.cer'),
     ]);
@@ -327,4 +329,10 @@ it('银联配置证书无法解析但报文证书链可信时正常验签', func
 it('银联解析验签证书时默认取配置的验签证书', function () {
     expect(UnipayTraitStub::getUnipayVerifyCert($this->unipayConfig(), null))
         ->toEqual(cert_path('unipay-chain/leaf.cer'));
+});
+
+it('银联报文证书与配置验签证书公钥一致时直接返回报文证书', function () {
+    $pem = (string) file_get_contents(cert_path('unipay-chain/leaf.cer'));
+
+    expect(UnipayTraitStub::getUnipayVerifyCert($this->unipayConfig(), $pem))->toEqual($pem);
 });

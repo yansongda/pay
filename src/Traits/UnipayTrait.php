@@ -109,7 +109,8 @@ trait UnipayTrait
 
         $signPublicKeyCert = CertManager::getPublicCert($signPublicKeyCert);
 
-        if (self::isSameUnipayPublicKey($signPublicKeyCert, (string) $configuredCert)) {
+        if (!empty($configuredCert)
+            && self::isSameUnipayPublicKey($signPublicKeyCert, CertManager::getPublicCert($configuredCert))) {
             return $signPublicKeyCert;
         }
 
@@ -225,10 +226,6 @@ trait UnipayTrait
      */
     private static function isSameUnipayPublicKey(string $certA, string $certB): bool
     {
-        if ('' === $certA || '' === $certB) {
-            return false;
-        }
-
         $keyA = @openssl_pkey_get_public($certA);
         $keyB = @openssl_pkey_get_public($certB);
 
