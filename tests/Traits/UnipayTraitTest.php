@@ -299,3 +299,32 @@ it('银联未配置验签证书但配置了根与中间证书时使用报文证�
     expect(true)->toBeTrue();
 });
 
+
+it('银联报文证书 CN 不含机构信息时被拒绝', function () {
+    $config = $this->unipayConfig([
+        'unipay_root_cert_path' => cert_path('unipay-chain/root.cer'),
+        'unipay_middle_cert_path' => cert_path('unipay-chain/middle.cer'),
+    ]);
+
+    UnipayTraitStub::verifyUnipaySign($config, 'orderId=yansongda', 'c2ln', (string) file_get_contents(cert_path('unipay-chain/plain-cn.cer')));
+})->throws(InvalidSignException::class, '签名异常: 银联签名证书持有者不合法', Exception::SIGN_UNIPAY_CERT_UNTRUSTED);
+
+it('银联配置证书无法解析但报文证书链可信时正常验签', function () {
+    $contents = 'orderId=yansongda&respCode=00&txnAmt=1';
+    $sign = $this->unipaySign($contents, cert_path('unipay-chain/leaf.key'));
+
+    $config = $this->unipayConfig([
+        'unipay_public_cert_path' => 'not-a-cert',
+        'unipay_root_cert_path' => cert_path('unipay-chain/root.cer'),
+        'unipay_middle_cert_path' => cert_path('unipay-chain/middle.cer'),
+    ]);
+
+    UnipayTraitStub::verifyUnipaySign($config, $contents, $sign, (string) file_get_contents(cert_path('unipay-chain/leaf.cer')));
+
+    expect(true)->toBeTrue();
+});
+
+it('银联解析验签证书时默认取配置的验签证书', function () {
+    expect(UnipayTraitStub::getUnipayVerifyCert($this->unipayConfig(), null))
+        ->toEqual(cert_path('unipay-chain/leaf.cer'));
+});
