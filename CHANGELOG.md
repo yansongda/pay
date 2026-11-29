@@ -1,3 +1,13 @@
+## v3.7.21
+
+### added
+
+- feat: 新增可选配置 `unipay_root_cert_path` / `unipay_middle_cert_path`，同时配置后回调报文中的 `signPubKeyCert` 会先校验有效期、证书链与持有者再用于验签（对齐银联官方 acp-sdk `CertUtil.verifyCertificate()` 流程）
+
+### fixed
+
+- fix: 安全修复 —— 银联回调直接信任报文中的 `signPubKeyCert`，攻击者可用自签证书 + 自签私钥伪造「支付成功」通知 (GHSA-v3c4-78qp-wj3v)。`verify_unipay_sign()` 默认忽略报文证书，仅使用商户配置的 `unipay_public_cert_path` 验签；报文证书公钥与配置证书一致时仍然可用；新增异常码 `SIGN_UNIPAY_CERT_UNTRUSTED`（9502）
+
 ## v3.7.20
 
 ### added
