@@ -45,6 +45,7 @@ use function Yansongda\Pay\reload_wechat_public_certs;
 use function Yansongda\Pay\verify_alipay_sign;
 use function Yansongda\Pay\verify_douyin_sign;
 use function Yansongda\Pay\verify_unipay_sign;
+use function Yansongda\Pay\get_unipay_verify_cert;
 use function Yansongda\Pay\verify_unipay_sign_qra;
 use function Yansongda\Pay\verify_wechat_sign;
 use function Yansongda\Pay\verify_wechat_sign_v2;
@@ -984,6 +985,33 @@ Q0C300Eo+XOoO4M1WvsRBAF13g9RPSw=\r
     private function unipayCert(string $name): string
     {
         return (string) file_get_contents(__DIR__.'/Cert/unipay-chain/'.$name);
+    }
+
+    public function testVerifyUnipaySignRejectCertificateWithoutOrgInCn()
+    {
+        self::expectException(InvalidSignException::class);
+        self::expectExceptionCode(Exception::SIGN_UNIPAY_CERT_UNTRUSTED);
+        self::expectExceptionMessage('签名异常: 银联签名证书持有者不合法');
+
+        verify_unipay_sign($this->unipayChainConfig(), 'orderId=yansongda', 'c2ln', $this->unipayCert('plain-cn.cer'));
+    }
+
+    public function testVerifyUnipaySignAcceptTrustedChainWhenConfiguredCertInvalid()
+    {
+        $contents = 'orderId=yansongda&respCode=00&txnAmt=1';
+        $sign = $this->unipaySignWith($contents, (string) file_get_contents(__DIR__.'/Cert/unipay-chain/leaf.key'));
+
+        verify_unipay_sign($this->unipayChainConfig(['unipay_public_cert_path' => 'not-a-cert']), $contents, $sign, $this->unipayCert('leaf.cer'));
+
+        self::assertTrue(true);
+    }
+
+    public function testGetUnipayVerifyCertDefaultsToConfiguredCert()
+    {
+        self::assertEquals(
+            __DIR__.'/Cert/unipayCertPublicKey.cer',
+            get_unipay_verify_cert(['unipay_public_cert_path' => __DIR__.'/Cert/unipayCertPublicKey.cer'], null)
+        );
     }
 
     /**
