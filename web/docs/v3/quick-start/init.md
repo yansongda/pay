@@ -115,6 +115,11 @@ $config = [
             'mch_cert_password' => '000000',
             // 「必填」银联公钥证书路径
             'unipay_public_cert_path' => __DIR__.'/Cert/unipayCertPublicKey.cer',
+            // 「选填」银联根证书路径：与 `unipay_middle_cert_path` 同时配置后，
+            // 才会校验回调报文中的 `signPubKeyCert`（银联换证期可自动跟随新证书）
+            'unipay_root_cert_path' => __DIR__.'/Cert/acp_prod_root.cer',
+            // 「选填」银联中间证书路径
+            'unipay_middle_cert_path' => __DIR__.'/Cert/acp_prod_middle.cer',
             // 「必填」
             'return_url' => 'https://yansongda.cn/unipay/return',
             // 「必填」
