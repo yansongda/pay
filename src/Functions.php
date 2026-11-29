@@ -550,7 +550,7 @@ function get_unipay_verify_cert(array $config, ?string $signPublicKeyCert, ?stri
 
     $signPublicKeyCert = get_public_cert($signPublicKeyCert);
 
-    if (unipay_cert_is_same_public_key($signPublicKeyCert, (string) $configuredCert)) {
+    if (!empty($configuredCert) && unipay_cert_is_same_public_key($signPublicKeyCert, get_public_cert($configuredCert))) {
         return $signPublicKeyCert;
     }
 
@@ -617,10 +617,6 @@ function assert_unipay_cert_trusted(string $cert, string $rootCert, string $midd
  */
 function unipay_cert_is_same_public_key(string $certA, string $certB): bool
 {
-    if ('' === $certA || '' === $certB) {
-        return false;
-    }
-
     $keyA = @openssl_pkey_get_public($certA);
     $keyB = @openssl_pkey_get_public($certB);
 

@@ -952,7 +952,13 @@ Q0C300Eo+XOoO4M1WvsRBAF13g9RPSw=\r
         self::expectExceptionCode(Exception::CONFIG_CERT_PARSE_FAILED);
         self::expectExceptionMessage('配置异常: 解析银联证书失败');
 
-        verify_unipay_sign($this->unipayChainConfig(['unipay_root_cert_path' => 'not-a-cert']), 'orderId=yansongda', 'c2ln', $this->unipayCert('leaf.cer'));
+        // 报文证书与配置证书不同，才会进入证书链校验
+        $config = $this->unipayChainConfig([
+            'unipay_public_cert_path' => __DIR__.'/Cert/unipayCertPublicKey.cer',
+            'unipay_root_cert_path' => 'not-a-cert',
+        ]);
+
+        verify_unipay_sign($config, 'orderId=yansongda', 'c2ln', $this->unipayCert('leaf.cer'));
     }
 
     public function testVerifyUnipaySignUseReportedCertWhenOnlyChainConfigured()
@@ -1004,6 +1010,13 @@ Q0C300Eo+XOoO4M1WvsRBAF13g9RPSw=\r
         verify_unipay_sign($this->unipayChainConfig(['unipay_public_cert_path' => 'not-a-cert']), $contents, $sign, $this->unipayCert('leaf.cer'));
 
         self::assertTrue(true);
+    }
+
+    public function testGetUnipayVerifyCertReturnsReportedCertWhenSamePublicKey()
+    {
+        $pem = $this->unipayCert('leaf.cer');
+
+        self::assertEquals($pem, get_unipay_verify_cert(['unipay_public_cert_path' => __DIR__.'/Cert/unipay-chain/leaf.cer'], $pem));
     }
 
     public function testGetUnipayVerifyCertDefaultsToConfiguredCert()
