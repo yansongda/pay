@@ -347,7 +347,7 @@ function reload_wechat_public_certs(array $params, ?string $serialNo = null): st
         throw new InvalidConfigException(Exception::CONFIG_WECHAT_INVALID, '配置异常: 获取微信 wechat_public_cert_path 配置失败');
     }
 
-    return $certs[$serialNo] ?? '';
+    return is_null($serialNo) ? '' : $certs[$serialNo];
 }
 
 /**
