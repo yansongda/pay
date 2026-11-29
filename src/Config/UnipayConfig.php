@@ -12,6 +12,8 @@ class UnipayConfig extends AbstractConfig
     private string $mchCertPath = '';
     private string $mchCertPassword = '';
     private ?string $unipayPublicCertPath = null;
+    private ?string $unipayRootCertPath = null;
+    private ?string $unipayMiddleCertPath = null;
     private ?string $mchSecretKey = null;
     private ?string $notifyUrl = null;
     private ?string $mchId = null;
@@ -30,6 +32,16 @@ class UnipayConfig extends AbstractConfig
     public function setUnipayPublicCertPath(?string $value): void
     {
         $this->unipayPublicCertPath = $value;
+    }
+
+    public function setUnipayRootCertPath(?string $value): void
+    {
+        $this->unipayRootCertPath = $value;
+    }
+
+    public function setUnipayMiddleCertPath(?string $value): void
+    {
+        $this->unipayMiddleCertPath = $value;
     }
 
     public function setMchSecretKey(?string $value): void
@@ -65,6 +77,23 @@ class UnipayConfig extends AbstractConfig
     public function getUnipayPublicCertPath(): ?string
     {
         return $this->unipayPublicCertPath;
+    }
+
+    /**
+     * 银联根证书（验签证书链信任锚），与 `unipay_middle_cert_path` 同时配置后
+     * 才会校验回调报文中携带的 `signPubKeyCert`。
+     */
+    public function getUnipayRootCertPath(): ?string
+    {
+        return $this->unipayRootCertPath;
+    }
+
+    /**
+     * 银联中间证书（验签证书链的中间 CA）。
+     */
+    public function getUnipayMiddleCertPath(): ?string
+    {
+        return $this->unipayMiddleCertPath;
     }
 
     public function getMchSecretKey(): ?string

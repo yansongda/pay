@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.8.0-beta.10] - 2026-11-29
+
+### Added
+
+- 银联配置新增 `unipay_root_cert_path` / `unipay_middle_cert_path`（可选）：同时配置后，回调与同步响应中的 `signPubKeyCert` 会先校验有效期、证书链与持有者再用于验签（对齐银联官方 acp-sdk `CertUtil.verifyCertificate()` 流程）
+
+### Fixed
+
+- 安全修复：银联回调直接信任报文中的 `signPubKeyCert`，攻击者可用自签证书 + 自签私钥伪造「支付成功」通知（GHSA-v3c4-78qp-wj3v）。现在默认忽略报文证书，仅使用商户配置的 `unipay_public_cert_path` 验签；报文证书公钥与配置证书一致时仍然可用，配置根/中间证书后可在链校验通过时使用；新增异常码 `SIGN_UNIPAY_CERT_UNTRUSTED`（9502）
+
 ## [v3.8.0-beta.9] - 2026-11-02
 
 ### Changed

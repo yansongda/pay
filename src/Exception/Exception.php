@@ -113,6 +113,9 @@ class Exception extends \Exception
 
     public const SIGN_EMPTY = 9501;
 
+    // 银联报文证书未通过信任校验（有效期/证书链/持有者）
+    public const SIGN_UNIPAY_CERT_UNTRUSTED = 9502;
+
     /**
      * 关于加解密.
      */
