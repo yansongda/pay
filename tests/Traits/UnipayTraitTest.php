@@ -432,3 +432,19 @@ it('银联报文证书不写入静态缓存', function () {
 
     expect(count($property->getValue()))->toBe($before);
 });
+
+it('银联报文证书非 PEM 且未配置验签证书时抛出证书不可信异常', function () {
+    expect(fn () => UnipayTraitStub::getUnipayVerifyCert(new UnipayConfig(['mch_secret_key' => 'foo']), '/etc/hosts'))
+        ->toThrow(InvalidSignException::class, null, Exception::SIGN_UNIPAY_CERT_UNTRUSTED);
+});
+
+it('银联报文证书缺少 END 标记时被忽略', function () {
+    $contents = 'orderId=yansongda&respCode=00&txnAmt=1';
+    $sign = $this->unipaySign($contents, cert_path('unipay-chain/leaf.key'));
+
+    // 只有 BEGIN 标记、缺少 END 标记 -> 视为非 PEM，回落商户配置的验签证书（签名合法，因此通过）
+    UnipayTraitStub::verifyUnipaySign($this->unipayConfig(), $contents, $sign, "-----BEGIN CERTIFICATE-----\nAAAA");
+
+    expect(true)->toBeTrue();
+});
+

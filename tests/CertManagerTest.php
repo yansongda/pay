@@ -381,3 +381,31 @@ describe('getPublicCert 路径安全', function () {
         expect(count($property->getValue()))->toBe($before);
     });
 });
+
+describe('getPrivateCert 路径安全', function () {
+    it('原样返回 PKCS#8 PEM 文本', function () {
+        $key = file_get_contents(cert_path('wechatAppPrivateKey.pem'));
+
+        expect(CertManager::getPrivateCert($key))->toBe($key);
+    });
+
+    it('拒绝 stream wrapper 与超大文件，按私钥内容包装', function () {
+        expect(CertManager::getPrivateCert('ftp://127.0.0.1:1/x'))->toContain('-----BEGIN RSA PRIVATE KEY-----');
+
+        $path = sys_get_temp_dir().'/'.uniqid('cert-manager-big-key-', true).'.pem';
+        file_put_contents($path, str_repeat('A', 65537));
+
+        try {
+            expect(CertManager::getPrivateCert($path))->toContain('-----BEGIN RSA PRIVATE KEY-----');
+        } finally {
+            @unlink($path);
+        }
+    });
+
+    it('file:// 前缀仍按本地文件读取私钥', function () {
+        $path = cert_path('wechatAppPrivateKey.pem');
+
+        expect(CertManager::getPrivateCert('file://'.$path))->toBe(file_get_contents($path));
+    });
+});
+
