@@ -47,6 +47,11 @@ class Wechat implements ProviderInterface
 
     public const MCH_SECRET_KEY_LENGTH_BYTE = 32;
 
+    /**
+     * 验签遇到未知证书序列号时，两次重新下载平台证书的最小间隔（秒）.
+     */
+    public const PUBLIC_CERTS_RELOAD_INTERVAL = 60;
+
     public const URL = [
         PayMode::NORMAL->value => 'https://api.mch.weixin.qq.com',
         PayMode::SANDBOX->value => 'https://api.mch.weixin.qq.com/sandboxnew',

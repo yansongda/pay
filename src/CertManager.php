@@ -32,6 +32,17 @@ class CertManager
      */
     private static array $wechatCerts = [];
 
+    /**
+     * 微信平台证书最近一次重新下载的时间.
+     *
+     * 结构: [$tenant] = unix 时间戳
+     * 用于: 验签遇到未知证书序列号时限制重新下载的频率，
+     * 避免每个携带任意 Wechatpay-Serial 的伪造回调都触发一次出站请求.
+     *
+     * @var array<string, int>
+     */
+    private static array $wechatCertsReloadedAt = [];
+
     public static function getPublicCert(string $key): string
     {
         return self::getCachedContent(
@@ -181,6 +192,23 @@ class CertManager
     {
         self::$cache = [];
         self::$wechatCerts = [];
+        self::$wechatCertsReloadedAt = [];
+    }
+
+    /**
+     * 记录微信平台证书重新下载的时间.
+     */
+    public static function wechatSetCertsReloadedAt(string $tenant, int $time): void
+    {
+        self::$wechatCertsReloadedAt[$tenant] = $time;
+    }
+
+    /**
+     * 获取微信平台证书最近一次重新下载的时间，未下载过时为 null.
+     */
+    public static function wechatGetCertsReloadedAt(string $tenant): ?int
+    {
+        return self::$wechatCertsReloadedAt[$tenant] ?? null;
     }
 
     /**
