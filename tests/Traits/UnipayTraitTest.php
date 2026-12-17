@@ -6,6 +6,7 @@ use Yansongda\Artful\Artful;
 use Yansongda\Artful\Contract\ConfigInterface;
 use Yansongda\Artful\Exception\InvalidConfigException;
 use Yansongda\Artful\Exception\InvalidParamsException;
+use Yansongda\Pay\CertManager;
 use Yansongda\Pay\Config\UnipayConfig;
 use Yansongda\Pay\Enum\PayMode;
 use Yansongda\Pay\Exception\Exception;
@@ -335,4 +336,99 @@ it('银联报文证书与配置验签证书公钥一致时直接返回报文证�
     $pem = (string) file_get_contents(cert_path('unipay-chain/leaf.cer'));
 
     expect(UnipayTraitStub::getUnipayVerifyCert($this->unipayConfig(), $pem))->toEqual($pem);
+});
+
+it('银联报文证书为本地文件路径时被忽略且不读取该文件', function () {
+    $contents = 'orderId=yansongda&respCode=00&txnAmt=1';
+    $attacker = $this->unipaySelfSignedCert();
+    $path = sys_get_temp_dir().'/'.uniqid('unipay-cert-path-', true).'.pem';
+    file_put_contents($path, $attacker['cert']);
+
+    try {
+        $sign = $this->unipaySignWith($contents, $attacker['private_key']);
+
+        // 若报文证书被当作路径读取，攻击者签名就会验签通过；此处必须验签失败（回落商户配置证书）
+        expect(fn () => UnipayTraitStub::verifyUnipaySign($this->unipayConfig(), $contents, $sign, $path))
+            ->toThrow(InvalidSignException::class, null, Exception::SIGN_ERROR);
+
+        $property = (new ReflectionClass(CertManager::class))->getProperty('cache');
+
+        expect(array_keys($property->getValue()))->not->toContain('public_'.sha1($path));
+    } finally {
+        @unlink($path);
+    }
+});
+
+it('银联报文证书为 file:// 路径时被忽略', function () {
+    $contents = 'orderId=yansongda&respCode=00&txnAmt=1';
+    $attacker = $this->unipaySelfSignedCert();
+    $path = sys_get_temp_dir().'/'.uniqid('unipay-cert-file-', true).'.pem';
+    file_put_contents($path, $attacker['cert']);
+
+    try {
+        $sign = $this->unipaySignWith($contents, $attacker['private_key']);
+
+        expect(fn () => UnipayTraitStub::verifyUnipaySign($this->unipayConfig(), $contents, $sign, 'file://'.$path))
+            ->toThrow(InvalidSignException::class, null, Exception::SIGN_ERROR);
+    } finally {
+        @unlink($path);
+    }
+});
+
+it('银联报文证书为 ftp:// URL 时不发起连接', function () {
+    $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+    $name = (string) stream_socket_get_name($server, false);
+    $port = (int) substr($name, strrpos($name, ':') + 1);
+    $previous = ini_set('default_socket_timeout', '2');
+
+    try {
+        $contents = 'orderId=yansongda&respCode=00&txnAmt=1';
+        $sign = $this->unipaySign($contents, cert_path('unipay-chain/leaf.key'));
+
+        // 报文证书是 URL -> 被忽略，仅使用商户配置的证书验签（签名本身合法，因此通过）
+        UnipayTraitStub::verifyUnipaySign($this->unipayConfig(), $contents, $sign, "ftp://127.0.0.1:{$port}/x");
+
+        $read = [$server];
+        $write = null;
+        $except = null;
+
+        expect(stream_select($read, $write, $except, 0))->toBe(0);
+    } finally {
+        if (false !== $previous) {
+            ini_set('default_socket_timeout', $previous);
+        }
+
+        fclose($server);
+    }
+})->skip(!filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN), 'allow_url_fopen 未开启时容器无法观察连接');
+
+it('银联报文证书超过长度上限时被忽略', function () {
+    $contents = 'orderId=yansongda&respCode=00&txnAmt=1';
+    $sign = $this->unipaySign($contents, cert_path('unipay-chain/leaf.key'));
+    $pem = "-----BEGIN CERTIFICATE-----\n".str_repeat('A', 20000)."\n-----END CERTIFICATE-----";
+
+    // 超长报文证书被忽略 -> 使用商户配置的证书验签（签名合法，因此通过）
+    UnipayTraitStub::verifyUnipaySign($this->unipayConfig(), $contents, $sign, $pem);
+
+    expect(true)->toBeTrue();
+});
+
+it('银联报文证书不写入静态缓存', function () {
+    $contents = 'orderId=yansongda&respCode=00&txnAmt=1';
+    $sign = $this->unipaySign($contents, cert_path('unipay-chain/leaf.key'));
+
+    $property = (new ReflectionClass(CertManager::class))->getProperty('cache');
+
+    // 预热：配置的验签证书读取后会进入缓存
+    UnipayTraitStub::verifyUnipaySign($this->unipayConfig(), $contents, $sign);
+
+    $before = count($property->getValue());
+
+    for ($i = 0; $i < 50; ++$i) {
+        $pem = "-----BEGIN CERTIFICATE-----\n".str_repeat('A', 1024).$i."\n-----END CERTIFICATE-----";
+
+        UnipayTraitStub::verifyUnipaySign($this->unipayConfig(), $contents, $sign, $pem);
+    }
+
+    expect(count($property->getValue()))->toBe($before);
 });
