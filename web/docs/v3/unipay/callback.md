@@ -47,6 +47,9 @@ $result = Pay::unipay()->callback();
 2. 同时配置了 `unipay_root_cert_path` 与 `unipay_middle_cert_path`：校验报文证书的**有效期**、**证书链**（中间证书 → 根证书）与**持有者**（CN 中的 `中国银联股份有限公司`），全部通过后才使用；
 3. 其余情况：忽略报文证书，仅使用 `unipay_public_cert_path` 验签。
 
+报文中的 `signPubKeyCert` 只接受 **PEM 证书文本**（`-----BEGIN CERTIFICATE-----` 开头、不超过 16 KiB）；
+路径、URL 或其它内容一律忽略（走上述第 3 条），既不会当作文件读取，也不会写入证书缓存。
+
 :::warning
 若只配置了 `unipay_public_cert_path`，银联换发新证书后请及时更新证书文件，否则回调验签会失败。
 :::

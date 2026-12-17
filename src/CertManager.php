@@ -11,6 +11,11 @@ use Yansongda\Supports\Str;
 class CertManager
 {
     /**
+     * 证书文件大小上限（银联/微信/支付宝证书 PEM 实际 1~3 KiB）。
+     */
+    private const MAX_CERT_FILE_SIZE = 65536;
+
+    /**
      * 文件内容/证书解析结果缓存.
      *
      * 键格式: {type}_{sha1($key)}，如 "public_info_a1b2c3..."
@@ -34,28 +39,31 @@ class CertManager
 
     public static function getPublicCert(string $key): string
     {
-        return self::getCachedContent(
-            'public',
-            $key,
-            fn (string $k): string => is_file($k) ? file_get_contents($k) : $k
-        );
+        $path = self::localCertPath($key);
+
+        // 非本地文件：按「证书内容」原样返回，且不进入静态缓存（避免请求方可控字符串撑爆缓存）
+        if (null === $path) {
+            return $key;
+        }
+
+        return self::getCachedContent('public', $path, fn (string $k): string => (string) file_get_contents($k));
     }
 
     public static function getPrivateCert(string $key): string
     {
-        return self::getCachedContent('private', $key, function (string $k): string {
-            if (is_file($k)) {
-                return file_get_contents($k);
-            }
+        $path = self::localCertPath($key);
 
-            if (Str::startsWith($k, '-----BEGIN PRIVATE KEY-----')) {
-                return $k;
-            }
+        if (null !== $path) {
+            return self::getCachedContent('private', $path, fn (string $k): string => (string) file_get_contents($k));
+        }
 
-            return "-----BEGIN RSA PRIVATE KEY-----\n"
-                .wordwrap($k, 64, "\n", true)
-                ."\n-----END RSA PRIVATE KEY-----";
-        });
+        if (Str::startsWith($key, '-----BEGIN PRIVATE KEY-----')) {
+            return $key;
+        }
+
+        return "-----BEGIN RSA PRIVATE KEY-----\n"
+            .wordwrap($key, 64, "\n", true)
+            ."\n-----END RSA PRIVATE KEY-----";
     }
 
     /**
@@ -207,6 +215,28 @@ class CertManager
     public static function wechatGetAllCertsBySerial(string $tenant): array
     {
         return self::$wechatCerts[$tenant] ?? [];
+    }
+
+    /**
+     * 仅接受本地普通文件路径。
+     *
+     * 拒绝所有 stream wrapper（`ftp://`、`http://`、`php://` 等）与 UNC 路径（`\\host\share`），
+     * 防止证书配置或报文值被当作远程 URL / 网络路径读取；`file://` 前缀视为本地并规范化为裸路径；
+     * 超过大小上限的文件不视为证书文件，避免超大文件读入内存。
+     */
+    private static function localCertPath(string $key): ?string
+    {
+        $path = str_starts_with($key, 'file://') ? substr($key, 7) : $key;
+
+        if ('' === $path || str_contains($path, '://') || str_starts_with($path, '\\\\') || str_contains($path, "\0")) {
+            return null;
+        }
+
+        if (!is_file($path) || filesize($path) > self::MAX_CERT_FILE_SIZE) {
+            return null;
+        }
+
+        return $path;
     }
 
     private static function getCachedContent(string $type, string $key, callable $loader): mixed

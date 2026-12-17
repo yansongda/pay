@@ -26,6 +26,11 @@ trait UnipayTrait
     private const UNIPAY_CERT_CN_NAME = '中国银联股份有限公司';
 
     /**
+     * 报文中 `signPubKeyCert` 的最大长度（银联 PEM 证书实际 1~3 KiB）。
+     */
+    private const UNIPAY_MAX_CERT_LENGTH = 16384;
+
+    /**
      * @throws InvalidParamsException
      */
     public static function getUnipayUrl(UnipayConfig $config, ?Collection $payload): string
@@ -88,13 +93,14 @@ trait UnipayTrait
     /**
      * 解析验签所用的银联证书。
      *
-     * 报文中的 `signPubKeyCert` 由请求方完全控制，不能直接作为信任源，按以下优先级处理
+     * 报文中的 `signPubKeyCert` 由请求方完全控制，不能直接作为信任源：它只接受 PEM 证书文本，
+     * 绝不当作文件路径 / URL 读取，也不写入 `CertManager` 静态缓存。按以下优先级处理
      * （参照银联官方 acp-sdk `CertUtil.verifyCertificate()` 的证书校验流程）：
      *
      * 1. 报文证书公钥与商户配置的验签证书一致：直接使用（兼容银联换证过渡期）；
      * 2. 配置了 `unipay_root_cert_path` 与 `unipay_middle_cert_path`：校验报文证书的
      *    有效期、证书链与持有者，全部通过后才使用；
-     * 3. 其余情况：忽略报文证书，仅使用商户配置的 `unipay_public_cert_path`。
+     * 3. 其余情况（含报文证书不是 PEM 文本）：忽略报文证书，仅使用商户配置的 `unipay_public_cert_path`。
      *
      * @throws InvalidConfigException
      * @throws InvalidSignException
@@ -107,7 +113,18 @@ trait UnipayTrait
             return (string) $configuredCert;
         }
 
-        $signPublicKeyCert = CertManager::getPublicCert($signPublicKeyCert);
+        // 报文证书只接受 PEM 文本：绝不当作文件路径 / URL 读取，也不写入 CertManager 静态缓存
+        if (!self::isUnipayPemCert($signPublicKeyCert)) {
+            if (empty($configuredCert)) {
+                throw new InvalidSignException(Exception::SIGN_UNIPAY_CERT_UNTRUSTED, '签名异常: 报文中的银联证书无法校验 -- 请配置 [unipay_public_cert_path]，或同时配置 [unipay_root_cert_path] 与 [unipay_middle_cert_path]');
+            }
+
+            Logger::warning('[Unipay] 报文中的 signPubKeyCert 不是 PEM 证书文本，已忽略并使用商户配置的验签证书', [
+                'configured_cert' => $config->getUnipayPublicCertPath(),
+            ]);
+
+            return (string) $configuredCert;
+        }
 
         if (!empty($configuredCert)
             && self::isSameUnipayPublicKey($signPublicKeyCert, CertManager::getPublicCert($configuredCert))) {
@@ -131,7 +148,7 @@ trait UnipayTrait
             'configured_cert' => $config->getUnipayPublicCertPath(),
         ]);
 
-        return $configuredCert;
+        return (string) $configuredCert;
     }
 
     /**
@@ -181,6 +198,18 @@ trait UnipayTrait
         if (self::getUnipaySignQra($config, $destination) !== $sign) {
             throw new InvalidSignException(Exception::SIGN_ERROR, '签名异常: 验证银联签名失败', $destination);
         }
+    }
+
+    /**
+     * 报文中的证书是否为 PEM 证书文本（拒绝路径 / URL / 超长内容）。
+     */
+    private static function isUnipayPemCert(string $cert): bool
+    {
+        $cert = ltrim($cert, "\xEF\xBB\xBF \t\n\r\0\x0B");
+
+        return str_starts_with($cert, '-----BEGIN CERTIFICATE-----')
+            && str_contains($cert, '-----END CERTIFICATE-----')
+            && strlen($cert) <= self::UNIPAY_MAX_CERT_LENGTH;
     }
 
     /**
