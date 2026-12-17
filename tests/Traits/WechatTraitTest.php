@@ -16,6 +16,7 @@ use Yansongda\Pay\Exception\DecryptException;
 use Yansongda\Pay\Exception\Exception;
 use Yansongda\Pay\Exception\InvalidSignException;
 use Yansongda\Pay\Pay;
+use Yansongda\Pay\Provider\Wechat;
 use Yansongda\Supports\Collection;
 use Yansongda\Pay\Tests\Stubs\WechatTraitStub;
 
@@ -146,6 +147,66 @@ describe('verifySign', function () {
         $response->getBody()->read(10);
         WechatTraitStub::verifyWechatSign($response, []);
         expect(true)->toBeTrue();
+    });
+
+    it('V3 验签：未知证书序列号在间隔内不重复下载平台证书', function () {
+        $requests = 0;
+        $http = Mockery::mock(Client::class);
+        $http->shouldReceive('sendRequest')->andReturnUsing(function () use (&$requests) {
+            ++$requests;
+
+            return new Response(200, [], json_encode(['data' => []]));
+        });
+        Pay::set(HttpClientInterface::class, $http);
+
+        $forged = fn (string $serial) => new Response(200, [
+            'Wechatpay-Nonce' => 'e59e78a6c3f7dfd7e84aabee71be0452',
+            'Wechatpay-Signature' => base64_encode('forged'),
+            'Wechatpay-Timestamp' => (string) time(),
+            'Wechatpay-Serial' => $serial,
+        ], '{}');
+
+        $outcomes = [];
+        foreach (['unknown-serial-1', 'unknown-serial-2', 'unknown-serial-1'] as $serial) {
+            try {
+                WechatTraitStub::verifyWechatSign($forged($serial), []);
+                $outcomes[] = 'accepted';
+            } catch (Throwable $e) {
+                $outcomes[] = $e::class;
+            }
+        }
+
+        // 第一次未知序列号照常下载（证书轮换），之后间隔内不再发起请求，且都验签失败
+        expect($requests)->toBe(1);
+        expect($outcomes)->toBe([InvalidConfigException::class, InvalidSignException::class, InvalidSignException::class]);
+    });
+
+    it('V3 验签：超过间隔后未知证书序列号会再次下载平台证书', function () {
+        $requests = 0;
+        $http = Mockery::mock(Client::class);
+        $http->shouldReceive('sendRequest')->andReturnUsing(function () use (&$requests) {
+            ++$requests;
+
+            return new Response(200, [], json_encode(['data' => []]));
+        });
+        Pay::set(HttpClientInterface::class, $http);
+
+        CertManager::wechatSetCertsReloadedAt('default', time() - Wechat::PUBLIC_CERTS_RELOAD_INTERVAL);
+
+        $response = new Response(200, [
+            'Wechatpay-Nonce' => 'e59e78a6c3f7dfd7e84aabee71be0452',
+            'Wechatpay-Signature' => base64_encode('forged'),
+            'Wechatpay-Timestamp' => (string) time(),
+            'Wechatpay-Serial' => 'unknown-serial',
+        ], '{}');
+
+        try {
+            WechatTraitStub::verifyWechatSign($response, []);
+        } catch (InvalidConfigException) {
+        }
+
+        expect($requests)->toBe(1);
+        expect(CertManager::wechatGetCertsReloadedAt('default'))->toBeGreaterThanOrEqual(time() - 1);
     });
 
     it('V2 验签', function () {
