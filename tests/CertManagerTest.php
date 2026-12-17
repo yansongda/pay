@@ -313,3 +313,71 @@ describe('unipayGetCertId', function () {
         CertManager::unipayGetCertId('not-a-real-pkcs12-content', '000000');
     })->throws(InvalidConfigException::class, '配置异常: 读取证书失败，确认参数是否正确');
 });
+
+describe('getPublicCert 路径安全', function () {
+    it('拒绝 ftp:// 等 stream wrapper 且不发起连接', function () {
+        $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+        $name = (string) stream_socket_get_name($server, false);
+        $port = (int) substr($name, strrpos($name, ':') + 1);
+        $previous = ini_set('default_socket_timeout', '2');
+
+        try {
+            $url = "ftp://127.0.0.1:{$port}/cert.pem";
+
+            expect(CertManager::getPublicCert($url))->toBe($url);
+            $read = [$server];
+        $write = null;
+        $except = null;
+
+        expect(stream_select($read, $write, $except, 0))->toBe(0);
+        } finally {
+            if (false !== $previous) {
+                ini_set('default_socket_timeout', $previous);
+            }
+
+            fclose($server);
+        }
+    })->skip(!filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN), 'allow_url_fopen 未开启时无法观察连接');
+
+    it('file:// 前缀仍按本地文件读取', function () {
+        $path = cert_path('alipayPublicCert.crt');
+
+        expect(CertManager::getPublicCert('file://'.$path))->toBe(file_get_contents($path));
+    });
+
+    it('拒绝 UNC 路径与含 NUL 字节的字符串', function () {
+        $unc = '\\\\server\\share\\cert.crt';
+        $nul = "-----BEGIN CERTIFICATE-----\0x";
+
+        expect(CertManager::getPublicCert($unc))->toBe($unc);
+        expect(CertManager::getPublicCert($nul))->toBe($nul);
+    });
+
+    it('超过 64 KiB 的文件不被读取', function () {
+        $path = sys_get_temp_dir().'/'.uniqid('cert-manager-big-', true).'.crt';
+        file_put_contents($path, str_repeat('A', 65537));
+
+        try {
+            expect(CertManager::getPublicCert($path))->toBe($path);
+
+            $property = (new ReflectionClass(CertManager::class))->getProperty('cache');
+
+            expect(array_keys($property->getValue()))->not->toContain('public_'.sha1($path));
+        } finally {
+            @unlink($path);
+        }
+    });
+
+    it('证书内容透传不进入静态缓存', function () {
+        $property = (new ReflectionClass(CertManager::class))->getProperty('cache');
+        $before = count($property->getValue());
+
+        for ($i = 0; $i < 20; ++$i) {
+            $content = "-----BEGIN CERTIFICATE-----\n".str_repeat('A', 1024).$i."\n-----END CERTIFICATE-----";
+
+            expect(CertManager::getPublicCert($content))->toBe($content);
+        }
+
+        expect(count($property->getValue()))->toBe($before);
+    });
+});

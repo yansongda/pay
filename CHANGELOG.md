@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.8.0-beta.11] - 2026-12-17
+
+### Security
+
+- 安全修复：银联回调报文中的 `signPubKeyCert`（请求方可控）会被当作文件路径 / `ftp://` URL 读取，并写入 `CertManager` 静态缓存导致常驻进程内存无限增长（GHSA-ghpm-j4g2-4p9f）。现在报文证书只接受 PEM 证书文本（≤ 16 KiB），其余一律忽略且不读取、不缓存
+- 安全加固：`CertManager::getPublicCert()` / `getPrivateCert()` 只接受本地普通文件路径（`file://` 前缀兼容），拒绝 stream wrapper 与 UNC 路径、拒绝大于 64 KiB 的文件；证书内容透传不再写入静态缓存
+
 ## [v3.8.0-beta.10] - 2026-11-29
 
 ### Added
