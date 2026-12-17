@@ -1,3 +1,9 @@
+## v3.7.22
+
+### fixed
+
+- fix: 安全修复 —— 银联回调报文中的 `signPubKeyCert` 会被当作文件路径 / URL 读取 (GHSA-ghpm-j4g2-4p9f)。`get_unipay_verify_cert()` 现只接受 PEM 证书文本（≤ 16 KiB），路径 / URL 类值一律忽略；`get_public_cert()` 只读取本地普通文件路径（`file://` 前缀兼容），拒绝 `ftp://` 等 stream wrapper、UNC 路径与大于 64 KiB 的文件
+
 ## v3.7.21
 
 ### added

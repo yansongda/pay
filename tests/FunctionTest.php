@@ -1027,6 +1027,80 @@ Q0C300Eo+XOoO4M1WvsRBAF13g9RPSw=\r
         );
     }
 
+    public function testVerifyUnipaySignIgnoreCertificatePath()
+    {
+        $contents = 'orderId=yansongda&respCode=00&txnAmt=1';
+        [$privateKey, $cert] = $this->unipaySelfSignedCert();
+        $path = sys_get_temp_dir().'/'.uniqid('unipay-cert-path-', true).'.pem';
+        file_put_contents($path, $cert);
+
+        try {
+            $sign = $this->unipaySignWith($contents, $privateKey);
+
+            // 报文证书被当作路径读取时攻击者签名会验签通过；此处必须验签失败（回落商户配置证书）
+            self::expectException(InvalidSignException::class);
+            self::expectExceptionCode(Exception::SIGN_ERROR);
+
+            verify_unipay_sign(['unipay_public_cert_path' => __DIR__.'/Cert/unipayCertPublicKey.cer'], $contents, $sign, $path);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function testGetUnipayVerifyCertIgnorePathFileUrlAndOversizedCertificate()
+    {
+        $config = ['unipay_public_cert_path' => __DIR__.'/Cert/unipay-chain/leaf.cer'];
+        $pem = "-----BEGIN CERTIFICATE-----\n".str_repeat('A', 20000)."\n-----END CERTIFICATE-----";
+
+        self::assertEquals($config['unipay_public_cert_path'], get_unipay_verify_cert($config, __DIR__.'/Cert/unipay-chain/leaf.cer'));
+        self::assertEquals($config['unipay_public_cert_path'], get_unipay_verify_cert($config, 'file://'.__DIR__.'/Cert/unipay-chain/leaf.cer'));
+        self::assertEquals($config['unipay_public_cert_path'], get_unipay_verify_cert($config, $pem));
+    }
+
+    public function testGetUnipayVerifyCertIgnoreFtpUrlWithoutConnection()
+    {
+        if (!filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN)) {
+            self::markTestSkipped('allow_url_fopen 未开启时无法观察连接');
+        }
+
+        $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+        $name = (string) stream_socket_get_name($server, false);
+        $port = (int) substr($name, strrpos($name, ':') + 1);
+
+        try {
+            $config = ['unipay_public_cert_path' => __DIR__.'/Cert/unipay-chain/leaf.cer'];
+
+            self::assertEquals($config['unipay_public_cert_path'], get_unipay_verify_cert($config, "ftp://127.0.0.1:{$port}/x"));
+
+            $read = [$server];
+            $write = null;
+            $except = null;
+
+            self::assertSame(0, stream_select($read, $write, $except, 0));
+        } finally {
+            fclose($server);
+        }
+    }
+
+    public function testGetPublicCertOnlyReadsLocalFiles()
+    {
+        self::assertSame('ftp://127.0.0.1:1/x', get_public_cert('ftp://127.0.0.1:1/x'));
+        self::assertSame('\\\\server\\share\\cert.crt', get_public_cert('\\\\server\\share\\cert.crt'));
+        self::assertSame(
+            file_get_contents(__DIR__.'/Cert/unipay-chain/leaf.cer'),
+            get_public_cert('file://'.__DIR__.'/Cert/unipay-chain/leaf.cer')
+        );
+
+        $big = sys_get_temp_dir().'/'.uniqid('unipay-cert-big-', true).'.crt';
+        file_put_contents($big, str_repeat('A', 65537));
+
+        try {
+            self::assertSame($big, get_public_cert($big));
+        } finally {
+            @unlink($big);
+        }
+    }
+
     /**
      * @return array{0: string, 1: string} [私钥, 自签证书]
      */

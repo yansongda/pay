@@ -46,7 +46,18 @@ function get_tenant(array $params = []): string
 
 function get_public_cert(string $key): string
 {
-    return is_file($key) ? file_get_contents($key) : $key;
+    $path = str_starts_with($key, 'file://') ? substr($key, 7) : $key;
+
+    // 仅接受本地普通文件路径：拒绝 stream wrapper（`ftp://` 等）与 UNC 路径，并限制文件大小
+    if ('' === $path || str_contains($path, '://') || str_starts_with($path, '\\\\') || str_contains($path, "\0")) {
+        return $key;
+    }
+
+    if (!is_file($path) || filesize($path) > 65536) {
+        return $key;
+    }
+
+    return (string) file_get_contents($path);
 }
 
 function get_private_cert(string $key): string
@@ -535,7 +546,9 @@ function verify_unipay_sign(array $config, string $contents, string $sign, ?stri
  * 1. 报文证书公钥与商户配置的验签证书一致：直接使用（兼容银联换证过渡期）；
  * 2. 配置了 `unipay_root_cert_path` 与 `unipay_middle_cert_path`：校验报文证书的
  *    有效期、证书链与持有者，全部通过后才使用；
- * 3. 其余情况：忽略报文证书，仅使用商户配置的 `unipay_public_cert_path`。
+ * 3. 其余情况（含报文证书不是 PEM 文本）：忽略报文证书，仅使用商户配置的 `unipay_public_cert_path`。
+ *
+ * 报文中的 `signPubKeyCert` 只接受 PEM 证书文本，绝不当作文件路径 / URL 读取。
  *
  * @throws InvalidConfigException
  * @throws InvalidSignException
@@ -548,7 +561,17 @@ function get_unipay_verify_cert(array $config, ?string $signPublicKeyCert, ?stri
         return (string) $configuredCert;
     }
 
-    $signPublicKeyCert = get_public_cert($signPublicKeyCert);
+    if (!is_unipay_pem_cert($signPublicKeyCert)) {
+        if (empty($configuredCert)) {
+            throw new InvalidSignException(Exception::SIGN_UNIPAY_CERT_UNTRUSTED, '签名异常: 报文中的银联证书无法校验 -- 请配置 [unipay_public_cert_path]，或同时配置 [unipay_root_cert_path] 与 [unipay_middle_cert_path]');
+        }
+
+        Logger::warning('[Unipay] 报文中的 signPubKeyCert 不是 PEM 证书文本，已忽略并使用商户配置的验签证书', [
+            'configured_cert' => $configuredCert,
+        ]);
+
+        return (string) $configuredCert;
+    }
 
     if (!empty($configuredCert) && unipay_cert_is_same_public_key($signPublicKeyCert, get_public_cert($configuredCert))) {
         return $signPublicKeyCert;
@@ -572,6 +595,18 @@ function get_unipay_verify_cert(array $config, ?string $signPublicKeyCert, ?stri
     ]);
 
     return $configuredCert;
+}
+
+/**
+ * 报文中的证书是否为 PEM 证书文本（拒绝路径 / URL / 超长内容）。
+ */
+function is_unipay_pem_cert(string $cert): bool
+{
+    $cert = ltrim($cert, "\xEF\xBB\xBF \t\n\r\0\x0B");
+
+    return str_starts_with($cert, '-----BEGIN CERTIFICATE-----')
+        && str_contains($cert, '-----END CERTIFICATE-----')
+        && strlen($cert) <= 16384;
 }
 
 /**
