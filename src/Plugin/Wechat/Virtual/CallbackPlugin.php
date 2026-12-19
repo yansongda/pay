@@ -55,15 +55,19 @@ class CallbackPlugin implements PluginInterface
         $request = $rocket->getDestinationOrigin();
         $query = $request instanceof ServerRequestInterface ? $request->getQueryParams() : [];
 
+        // 回调字段来自外部请求，类型不可信（如 `?msg_signature[]=x`、`{"Encrypt":1}`）：非字符串按空值处理，
+        // 交由验签抛出 InvalidSignException，避免 strict_types 下的 TypeError
+        $encrypt = $this->stringField($parsed['Encrypt'] ?? '');
+
         $this->verifySign(
             $config,
-            $parsed['Encrypt'] ?? '',
-            $query['msg_signature'] ?? '',
-            $query['timestamp'] ?? '',
-            $query['nonce'] ?? ''
+            $encrypt,
+            $this->stringField($query['msg_signature'] ?? ''),
+            $this->stringField($query['timestamp'] ?? ''),
+            $this->stringField($query['nonce'] ?? '')
         );
 
-        $decrypted = $this->decryptMessage($config, $parsed['Encrypt']);
+        $decrypted = $this->decryptMessage($config, $encrypt);
 
         $rocket->setDirection(NoHttpRequestDirection::class)
             ->setPayload(new Collection($parsed))
@@ -89,6 +93,11 @@ class CallbackPlugin implements PluginInterface
         $rocket->setDestination(clone $request)
             ->setDestinationOrigin($request)
             ->setParams($params);
+    }
+
+    protected function stringField(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
     }
 
     /**

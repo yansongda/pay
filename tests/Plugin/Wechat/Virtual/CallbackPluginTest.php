@@ -189,3 +189,60 @@ it('空签名', function () {
 
     $plugin->assembly($rocket, function ($rocket) { return $rocket; });
 })->throws(InvalidSignException::class, '签名异常: 微信虚拟支付回调签名为空');
+
+it('签名参数为数组', function () {
+    $plugin = new CallbackPlugin();
+    $body = '<xml><ToUserName><![CDATA[gh_1234567]]></ToUserName><Encrypt><![CDATA[abc]]></Encrypt></xml>';
+
+    $request = (new ServerRequest('POST', 'https://pay.yansongda.cn/wechat/virtual/callback', [], $body))
+        ->withQueryParams([
+            'msg_signature' => ['invalid_signature'],
+            'timestamp' => '1626444144',
+            'nonce' => 'test_nonce',
+        ]);
+
+    $plugin->assembly((new Rocket())->setParams(['_request' => $request]), fn ($rocket) => $rocket);
+})->throws(InvalidSignException::class, '签名异常: 微信虚拟支付回调签名为空');
+
+it('时间戳与随机串参数为数组', function () {
+    $plugin = new CallbackPlugin();
+    $body = '<xml><ToUserName><![CDATA[gh_1234567]]></ToUserName><Encrypt><![CDATA[abc]]></Encrypt></xml>';
+
+    $request = (new ServerRequest('POST', 'https://pay.yansongda.cn/wechat/virtual/callback', [], $body))
+        ->withQueryParams([
+            'msg_signature' => 'invalid_signature',
+            'timestamp' => ['1626444144'],
+            'nonce' => ['test_nonce'],
+        ]);
+
+    $plugin->assembly((new Rocket())->setParams(['_request' => $request]), fn ($rocket) => $rocket);
+})->throws(InvalidSignException::class, '签名异常: 验证微信虚拟支付回调签名失败');
+
+it('JSON Encrypt 非字符串', function () {
+    $plugin = new CallbackPlugin();
+
+    $request = (new ServerRequest('POST', 'https://pay.yansongda.cn/wechat/virtual/callback', ['Content-Type' => 'application/json'], '{"Encrypt":1}'))
+        ->withQueryParams([
+            'msg_signature' => 'invalid_signature',
+            'timestamp' => '1626444144',
+            'nonce' => 'test_nonce',
+        ]);
+
+    $plugin->assembly((new Rocket())->setParams(['_request' => $request]), fn ($rocket) => $rocket);
+})->throws(InvalidSignException::class, '签名异常: 验证微信虚拟支付回调签名失败');
+
+it('XML Encrypt 为空节点或含子节点', function (string $body) {
+    $plugin = new CallbackPlugin();
+
+    $request = (new ServerRequest('POST', 'https://pay.yansongda.cn/wechat/virtual/callback', ['Content-Type' => 'application/xml'], $body))
+        ->withQueryParams([
+            'msg_signature' => 'invalid_signature',
+            'timestamp' => '1626444144',
+            'nonce' => 'test_nonce',
+        ]);
+
+    $plugin->assembly((new Rocket())->setParams(['_request' => $request]), fn ($rocket) => $rocket);
+})->with([
+    'empty' => ['<xml><Encrypt/></xml>'],
+    'nested' => ['<xml><Encrypt><a>1</a></Encrypt></xml>'],
+])->throws(InvalidSignException::class, '签名异常: 验证微信虚拟支付回调签名失败');

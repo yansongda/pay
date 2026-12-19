@@ -43,7 +43,10 @@ class CallbackPlugin implements PluginInterface
 
         $value = filter_params($params, fn ($k, $v) => '' !== $v && 'sign' != $k && 'sign_type' != $k);
 
-        self::verifyAlipaySign($config, $value->sortKeys()->toQueryString(), $params['sign'] ?? '');
+        $sign = $params['sign'] ?? '';
+
+        // 回调参数类型不可信（如 `sign[]=x`）：非字符串按空签名处理，抛出 InvalidSignException 而非 TypeError
+        self::verifyAlipaySign($config, $value->sortKeys()->toQueryString(), is_string($sign) ? $sign : '');
 
         $rocket->setPayload($params)
             ->setDirection(NoHttpRequestDirection::class)

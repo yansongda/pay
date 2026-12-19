@@ -87,6 +87,26 @@ it('空签名', function () {
     expect($result->getPayload()->all())->not->toBeEmpty();
 })->throws(InvalidSignException::class, null, Exception::SIGN_EMPTY);
 
+it('缺少签名或签名为数组', function (array $sign) {
+    $plugin = new CallbackPlugin();
+    $payload = array_merge([
+        'partnerId' => '6a13eab71c4f4b0aa4757eda6fc59710',
+        'orderStatus' => '1',
+        'totalFee' => '0.02',
+        'outTradeNo' => 'RC240613164110030316',
+        'orderNo' => '20240613164114400729509',
+        'signType' => 'RSA',
+    ], $sign);
+
+    $rocket = new Rocket();
+    $rocket->setParams(['request' => Collection::wrap($payload)]);
+
+    $plugin->assembly($rocket, function ($rocket) {return $rocket; });
+})->with([
+    'missing' => [[]],
+    'array' => [['sign' => ['x']]],
+])->throws(InvalidSignException::class, null, Exception::SIGN_EMPTY);
+
 it('请求类型错误', function () {
     $plugin = new CallbackPlugin();
     $payload = [];

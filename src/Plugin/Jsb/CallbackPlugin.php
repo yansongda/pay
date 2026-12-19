@@ -48,7 +48,8 @@ class CallbackPlugin implements PluginInterface
         $payload->forget('sign');
         $payload->forget('signType');
 
-        self::verifyJsbSign($config, $payload->sortKeys()->toQueryString(), $signature);
+        // 缺少 sign 时为 null，或为数组（`sign[]=x`）：按空签名处理，抛出 InvalidSignException 而非 TypeError
+        self::verifyJsbSign($config, $payload->sortKeys()->toQueryString(), is_string($signature) ? $signature : '');
 
         $rocket->setDirection(NoHttpRequestDirection::class)
             ->setDestination($rocket->getPayload());

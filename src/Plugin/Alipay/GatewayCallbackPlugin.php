@@ -52,8 +52,11 @@ class GatewayCallbackPlugin implements PluginInterface
             ->sortKeys()
             ->toQueryString();
 
+        $sign = $params['sign'] ?? '';
+
         try {
-            self::verifyAlipaySign($config, $content, $params['sign'] ?? '');
+            // 非字符串签名（如 `sign[]=x`）按空签名处理，走验签失败应答而非 TypeError
+            self::verifyAlipaySign($config, $content, is_string($sign) ? $sign : '');
         } catch (InvalidSignException) {
             Logger::warning('[Alipay][GatewayCallbackPlugin] 网关验证验签失败', ['rocket' => $rocket]);
 

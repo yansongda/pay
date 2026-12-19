@@ -47,7 +47,10 @@ class AppCallbackPlugin implements PluginInterface
 
         $value = filter_params($params['alipay_trade_app_pay_response']);
 
-        self::verifyAlipaySign($config, $value->toJson(), $params['sign'] ?? '');
+        $sign = $params['sign'] ?? '';
+
+        // 非字符串签名（如 `sign[]=x`）按空签名处理，抛出 InvalidSignException 而非 TypeError
+        self::verifyAlipaySign($config, $value->toJson(), is_string($sign) ? $sign : '');
 
         $rocket->setPayload($params)
             ->setDirection(NoHttpRequestDirection::class)
