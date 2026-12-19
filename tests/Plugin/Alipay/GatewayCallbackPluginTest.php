@@ -63,6 +63,18 @@ it('验签失败', function () {
     expect($body)->toContain('VERIFY_FAILED');
 });
 
+it('签名参数为数组时按验签失败应答', function () {
+    $plugin = new GatewayCallbackPlugin();
+    $form = $this->makeSignedForm();
+    $form['sign'] = [$form['sign']];
+
+    $result = $plugin->assembly((new Rocket())->setParams($form), fn ($rocket) => $rocket);
+
+    $body = (string) $result->getDestination()->getBody();
+    expect($body)->toContain('<success>false</success>');
+    expect($body)->toContain('VERIFY_FAILED');
+});
+
 it('sign_type 参与验签', function () {
     // 组串保留 `sign_type`：签名基于 `sign_type=RSA2` 生成，请求篡改后验签必须失败（走 VERIFY_FAILED 分支）.
     $plugin = new GatewayCallbackPlugin();

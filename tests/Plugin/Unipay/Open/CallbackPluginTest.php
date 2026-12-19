@@ -3,7 +3,23 @@
 declare(strict_types=1);
 
 use Yansongda\Artful\Rocket;
+use Yansongda\Pay\Exception\Exception;
+use Yansongda\Pay\Exception\InvalidSignException;
 use Yansongda\Pay\Plugin\Unipay\Open\CallbackPlugin;
+
+it('签名参数为数组', function () {
+    $plugin = new CallbackPlugin();
+
+    $rocket = new Rocket();
+    $rocket->setParams([
+        'merId' => '777290058167151',
+        'orderId' => 'yansongda20220908132206',
+        'respCode' => '00',
+        'signature' => ['x'],
+    ]);
+
+    $plugin->assembly($rocket, function ($rocket) {return $rocket; });
+})->throws(InvalidSignException::class, null, Exception::SIGN_EMPTY);
 
 it('同步回调', function () {
     $plugin = new CallbackPlugin();

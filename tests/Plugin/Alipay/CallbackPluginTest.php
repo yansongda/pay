@@ -112,3 +112,13 @@ it('V3 证书租户回调缺少签名', function () {
 
     $plugin->assembly($rocket, fn ($rocket) => $rocket);
 })->throws(InvalidSignException::class, null, Exception::SIGN_EMPTY);
+
+it('回调签名参数为数组', function () {
+    $plugin = new CallbackPlugin();
+    $form = $this->makeSignedForm();
+    $form['sign'] = [$form['sign']];
+
+    $rocket = (new Rocket())->setParams(array_merge($form, ['_config' => 'alipay-v3']));
+
+    $plugin->assembly($rocket, fn ($rocket) => $rocket);
+})->throws(InvalidSignException::class, null, Exception::SIGN_EMPTY);

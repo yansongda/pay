@@ -42,7 +42,10 @@ class CallbackPlugin implements PluginInterface
 
         $collection = filter_params($params)->except('signature')->sortKeys();
 
-        self::verifyUnipaySign($config, $collection->toQueryString(), $params['signature'] ?? '', $params['signPubKeyCert'] ?? null);
+        $signature = $params['signature'] ?? '';
+
+        // 回调参数类型不可信（如 `signature[]=x`）：非字符串签名按空签名处理，抛出 InvalidSignException 而非 TypeError
+        self::verifyUnipaySign($config, $collection->toQueryString(), is_string($signature) ? $signature : '', $params['signPubKeyCert'] ?? null);
 
         $rocket->setDirection(NoHttpRequestDirection::class)
             ->setDestination($rocket->getPayload());
