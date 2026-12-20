@@ -160,9 +160,18 @@ trait WechatTrait
             throw new InvalidSignException(Exception::SIGN_EMPTY, '签名异常: 微信签名为空', ['headers' => $message->getHeaders(), 'body' => $body]);
         }
 
-        $public = CertManager::getPublicCert(
-            empty($public) ? self::reloadWechatPublicCerts($params, $wechatSerial) : $public
-        );
+        if (empty($public)) {
+            // 序列号来自未验签的请求头：限制重新下载频率，避免伪造回调每次都触发一次出站请求
+            $reloadedAt = CertManager::wechatGetCertsReloadedAt($wechatConfig->getTenant());
+
+            if (!is_null($reloadedAt) && time() - $reloadedAt < Wechat::PUBLIC_CERTS_RELOAD_INTERVAL) {
+                throw new InvalidSignException(Exception::SIGN_ERROR, '签名异常: 微信平台证书序列号未找到', ['headers' => $message->getHeaders(), 'body' => $body]);
+            }
+
+            $public = self::reloadWechatPublicCerts($params, $wechatSerial);
+        }
+
+        $public = CertManager::getPublicCert($public);
 
         $result = 1 === openssl_verify(
             $content,
@@ -232,13 +241,16 @@ trait WechatTrait
      */
     public static function reloadWechatPublicCerts(array $params, ?string $serialNo = null): string
     {
+        /** @var WechatConfig $wechatConfig */
+        $wechatConfig = self::getProviderConfig(Pay::PROVIDER_WECHAT, $params);
+
+        // 下载失败也计入，验签路径据此限制重新下载频率
+        CertManager::wechatSetCertsReloadedAt($wechatConfig->getTenant(), time());
+
         $data = Pay::wechat()->pay(
             [StartPlugin::class, WechatPublicCertsPlugin::class, AddPayloadBodyPlugin::class, AddPayloadSignaturePlugin::class, AddRadarPlugin::class, ResponsePlugin::class, ParserPlugin::class],
             $params
         )->get('data', []);
-
-        /** @var WechatConfig $wechatConfig */
-        $wechatConfig = self::getProviderConfig(Pay::PROVIDER_WECHAT, $params);
 
         $certs = [];
 
